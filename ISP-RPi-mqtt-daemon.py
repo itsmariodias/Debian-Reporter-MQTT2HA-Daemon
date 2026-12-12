@@ -143,7 +143,7 @@ print_line(
     '* init mqtt_client_connected=[{}]'.format(mqtt_client_connected), debug=True)
 mqtt_client_should_attempt_reconnect = True
 
-def on_connect(client, userdata, flags, rc):
+def on_connect(client, userdata, flags, rc, properties=None):
     global mqtt_client_connected
     if rc == 0:
         print_line('* MQTT connection established', console=True, sd_notify=True)
@@ -174,7 +174,7 @@ def on_connect(client, userdata, flags, rc):
         # kill main thread
         os._exit(1)
 
-def on_disconnect(client, userdata, mid):
+def on_disconnect(client, userdata, *args):
     global mqtt_client_connected
     mqtt_client_connected = False
     print_line('* MQTT connection lost', console=True, sd_notify=True)
@@ -182,7 +182,7 @@ def on_disconnect(client, userdata, mid):
             mqtt_client_connected), debug=True)
     pass
 
-def on_publish(client, userdata, mid):
+def on_publish(client, userdata, mid, *args):
     #print_line('* Data successfully published.')
     pass
 
@@ -545,7 +545,7 @@ def getDeviceModel():
 
 def getLinuxRelease():
     global rpi_linux_release
-    out = subprocess.Popen("/bin/cat /etc/apt/sources.list | /bin/egrep -v '#' | /usr/bin/awk '{ print $3 }' | /bin/sed -e 's/-/ /g' | /usr/bin/cut -f1 -d' ' | /bin/grep . | /usr/bin/sort -u",
+    out = subprocess.Popen("/bin/sed -n 's/^VERSION_CODENAME=//p' /etc/os-release",
                            shell=True,
                            stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT)
@@ -798,7 +798,7 @@ def getNetworkIFs():
     if ip_cmd != '':
         getNetworkIFsUsingIP(ip_cmd)
     else:
-        out = subprocess.Popen('/sbin/ifconfig | /bin/egrep "Link|flags|inet |ether " | /bin/egrep -v -i "lo:|loopback|inet6|\:\:1|127\.0\.0\.1"',
+        out = subprocess.Popen('/sbin/ifconfig | /bin/egrep "Link|flags|inet |ether " | /bin/egrep -v -i "lo:|loopback|inet6|\\:\\:1|127\\.0\\.0\\.1"',
                                shell=True,
                                stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT)
@@ -1283,7 +1283,10 @@ lwt_online_val = 'online'
 lwt_offline_val = 'offline'
 
 print_line('Connecting to MQTT broker ...', verbose=True)
-mqtt_client = mqtt.Client()
+try:
+    mqtt_client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
+except AttributeError:
+    mqtt_client = mqtt.Client()
 # hook up MQTT callbacks
 mqtt_client.on_connect = on_connect
 mqtt_client.on_disconnect = on_disconnect
